@@ -6,7 +6,7 @@
 
 **An audiobook player for Wayland and Hyprland, written in Rust.**
 
-![Tome showing a library and the player bar](docs/screenshot.png)
+![Tome showing a library and the player bar](docs/library.png)
 
 </div>
 
