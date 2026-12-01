@@ -1,0 +1,18 @@
+[Desktop Entry]
+Type=Application
+Name=Tome
+GenericName=Audiobook Player
+Comment=Listen to your audiobooks
+Exec=tome
+Icon=io.github.tome.Tome
+Terminal=false
+Categories=AudioVideo;Audio;Player;
+Keywords=audiobook;player;m4b;mp3;
+StartupWMClass=io.github.tome.Tome
+SingleMainWindow=true
+DBusActivatable=false
+Actions=PlayPause;
+
+[Desktop Action PlayPause]
+Name=Play/Pause
+Exec=tome play-pause
