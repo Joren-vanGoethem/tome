@@ -5,6 +5,7 @@
 use eframe::egui;
 
 use std::path::Path;
+use std::time::{Duration, Instant};
 
 use egui::{RichText, Ui};
 
@@ -18,7 +19,95 @@ use super::strings as s;
 use super::theme;
 use super::view::ViewCx;
 
+/// While a shared book plays, its progress goes to the server this often,
+/// and once more when playback pauses or stops.
+const PUSH_INTERVAL: Duration = Duration::from_secs(120);
+
+#[derive(Debug, Default)]
+pub struct ProgressPush {
+    was_playing: bool,
+    last: Option<Instant>,
+}
+
+impl ProgressPush {
+    /// Whether to send now: playback just stopped, or the interval passed.
+    fn due(&mut self, playing: bool, now: Instant) -> bool {
+        let stopped = self.was_playing && !playing;
+        self.was_playing = playing;
+        let interval_passed = playing
+            && self
+                .last
+                .is_none_or(|last| now.duration_since(last) >= PUSH_INTERVAL);
+        if !stopped && !interval_passed {
+            return false;
+        }
+        self.last = Some(now);
+        true
+    }
+}
+
+/// Returning to Tome resyncs network storages at most this often.
+const RESYNC_AFTER: Duration = Duration::from_secs(5 * 60);
+
+/// Tracks window focus to resync shares when the user comes back: a phone
+/// keeps Tome running for days, and the computer may have played on.
+#[derive(Debug)]
+pub struct Resync {
+    focused: bool,
+    last: Instant,
+}
+
+impl Resync {
+    /// The launch sync counts as the first one.
+    pub fn new(now: Instant) -> Self {
+        Self {
+            focused: false,
+            last: now,
+        }
+    }
+
+    fn due(&mut self, focused: bool, now: Instant) -> bool {
+        let regained = focused && !self.focused;
+        self.focused = focused;
+        if !regained || now.duration_since(self.last) < RESYNC_AFTER {
+            return false;
+        }
+        self.last = now;
+        true
+    }
+}
+
 impl TomeApp {
+    /// A quiet sync of network storages when Tome regains focus.
+    pub(super) fn resync_on_focus(&mut self, ctx: &egui::Context) {
+        let focused = ctx.input(|i| i.viewport().focused.unwrap_or(false));
+        if !self.resync.due(focused, Instant::now()) || self.jobs.is_scanning() {
+            return;
+        }
+        let has_share = self
+            .library
+            .storages
+            .iter()
+            .any(|s| network::is_remote(&s.path));
+        if has_share {
+            self.start_scan();
+            self.state.quiet_scan = true;
+        }
+    }
+
+    /// Keeps the server current with what this device listens to.
+    pub(super) fn push_progress_if_due(&mut self) {
+        let playing = self.player.is_playing();
+        if !self.progress_push.due(playing, Instant::now()) {
+            return;
+        }
+        let book = self.player.book().map(|b| b.id);
+        let Some(book) = book.and_then(|id| self.db.book(id).ok().flatten()) else {
+            return;
+        };
+        network::client::push_in_background(&book);
+    }
+
     pub(super) fn open_connect(&mut self) {
         self.state.dialog = Some(Dialog::Connect(ConnectForm::default()));
         self.search_servers();
@@ -157,6 +246,33 @@ pub fn storage_label(path: &Path) -> String {
     network::display_name(path)
         .map(|host| format!("{host} ({})", s::NETWORK_STORAGE))
         .unwrap_or_else(|| path.display().to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn progress_goes_out_on_pause_and_every_interval() {
+        let mut push = ProgressPush::default();
+        let start = Instant::now();
+        assert!(!push.due(false, start));
+        assert!(push.due(true, start));
+        assert!(!push.due(true, start + Duration::from_secs(10)));
+        assert!(push.due(true, start + PUSH_INTERVAL));
+        assert!(push.due(false, start + PUSH_INTERVAL + Duration::from_secs(1)));
+        assert!(!push.due(false, start + PUSH_INTERVAL * 2));
+    }
+
+    #[test]
+    fn coming_back_resyncs_only_after_a_while() {
+        let start = Instant::now();
+        let mut resync = Resync::new(start);
+        assert!(!resync.due(true, start + Duration::from_secs(1)));
+        assert!(!resync.due(false, start + RESYNC_AFTER));
+        assert!(resync.due(true, start + RESYNC_AFTER));
+        assert!(!resync.due(true, start + RESYNC_AFTER * 2));
+    }
 }
 
 #[cfg(not(target_os = "android"))]

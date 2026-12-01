@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 use std::fs::File;
-use std::io::{Seek, SeekFrom};
+use std::io::{Read, Seek, SeekFrom};
 use std::net::{Ipv4Addr, UdpSocket};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -17,6 +17,7 @@ use anyhow::{Context, Result, anyhow};
 use tiny_http::{Header, Request, Response, Server, StatusCode};
 
 use super::discovery::{Announcement, QUERY};
+use super::progress::{self, RemoteProgress, ServerIds};
 use super::protocol::{RemoteChapter, RemoteFile, RemoteLibrary, VERSION, extension_of};
 use super::{DISCOVERY_PORT, PORT, normalize_key};
 use crate::artwork;
@@ -28,6 +29,8 @@ const WORKERS: usize = 4;
 /// Slows down guessing: a wrong key waits this long for its 403.
 const WRONG_KEY_DELAY: Duration = Duration::from_millis(400);
 const POLL: Duration = Duration::from_millis(500);
+/// A progress report is a few hundred bytes of JSON.
+const MAX_PROGRESS_BODY: u64 = 64 * 1024;
 
 /// What the server needs; cloned into every worker.
 #[derive(Debug, Clone)]
@@ -167,6 +170,7 @@ fn route(db: &Database, config: &ShareConfig, name: &str, request: Request) -> R
         ["library"] => respond_json(request, &library(db, name)?),
         ["cover", book] => cover(db, config, request, book),
         ["file", file] => send_file(db, request, file),
+        ["progress"] => receive_progress(db, request),
         _ => respond_status(request, 404),
     }
 }
@@ -191,15 +195,43 @@ fn respond_json(request: Request, library: &RemoteLibrary) -> Result<()> {
 /// Visible books as files with their chapters, in book order.
 fn library(db: &Database, name: &str) -> Result<RemoteLibrary> {
     let modified = db.file_modifications()?;
-    let mut files = Vec::new();
-    for book in db.books()?.iter().filter(|b| !b.hidden) {
-        files.extend(book_files(book, &modified));
-    }
+    let books = db.books()?;
+    let visible: Vec<&Book> = books.iter().filter(|b| !b.hidden).collect();
+    let files = visible
+        .iter()
+        .flat_map(|book| book_files(book, &modified))
+        .collect();
+    let progress = visible
+        .iter()
+        .filter_map(|book| progress::progress_of(book, &ServerIds))
+        .collect();
     Ok(RemoteLibrary {
         version: VERSION,
         name: name.to_string(),
         files,
+        progress,
     })
+}
+
+/// `POST …/progress`: a client's progress, stored when newer than ours.
+fn receive_progress(db: &Database, mut request: Request) -> Result<()> {
+    let mut body = Vec::new();
+    request
+        .as_reader()
+        .take(MAX_PROGRESS_BODY)
+        .read_to_end(&mut body)?;
+    let Ok(progress) = serde_json::from_slice::<RemoteProgress>(&body) else {
+        return respond_status(request, 400);
+    };
+    let books = db.books()?;
+    let book = books
+        .iter()
+        .find(|b| progress::holds(b, &ServerIds, progress.book_file));
+    let Some(book) = book else {
+        return respond_status(request, 404);
+    };
+    progress::apply(db, book, &ServerIds, &progress)?;
+    respond_status(request, 204)
 }
 
 /// A book's chapters grouped by file, files in first-chapter order.
@@ -308,7 +340,7 @@ fn send_file(db: &Database, request: Request, file: &str) -> Result<()> {
         header("Content-Range", &format!("bytes {start}-{end}/{len}")),
         header("Accept-Ranges", "bytes"),
     ];
-    let body = std::io::Read::take(handle, size);
+    let body = handle.take(size);
     let response = Response::new(StatusCode(206), headers, body, Some(size as usize), None);
     request.respond(response)?;
     Ok(())

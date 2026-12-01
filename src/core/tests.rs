@@ -425,3 +425,30 @@ fn the_default_resolver_plays_the_original_file_of_an_online_book() {
     };
     assert!(f.take_commands().contains(&load));
 }
+
+#[test]
+fn a_paused_book_takes_newer_progress_from_another_device() {
+    let mut f = fixture();
+    let ids = chapter_ids(&f);
+    f.db.set_chapter_position(ids[0], secs(10))
+        .expect("position");
+    f.db.set_book_position(f.book, BookPosition::Chapter(ids[0]))
+        .expect("book position");
+    f.db.set_last_played(f.book, 100).expect("last played");
+    f.db.set_last_played_book(Some(f.book)).expect("last book");
+    f.player.restore_last_played(false, SKIP);
+    assert_eq!(f.stored().last_played, 100, "restoring must not stamp");
+
+    // A network sync stores the computer's newer spot.
+    f.db.set_chapter_position(ids[1], secs(150))
+        .expect("position");
+    f.db.set_book_position(f.book, BookPosition::Chapter(ids[1]))
+        .expect("book position");
+    f.db.set_last_played(f.book, 200).expect("last played");
+    f.take_commands();
+    f.player.reload_book();
+
+    assert_eq!(f.player.chapter().map(|c| c.id), Some(ids[1]));
+    assert_eq!(f.player.position_in_chapter(), secs(50));
+    assert_eq!(f.stored().chapters[1].position, secs(150));
+}

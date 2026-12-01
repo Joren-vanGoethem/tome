@@ -21,7 +21,7 @@ use super::state::{Dialog, Page, UiState};
 use super::view::ViewCx;
 use super::{
     AppContext, RemoteInbox, detail, dialogs, header, library, player_bar, preferences, search,
-    shortcuts, strings as s, theme, welcome,
+    sharing, shortcuts, strings as s, theme, welcome,
 };
 
 const MPRIS_COVER: u32 = 256;
@@ -52,6 +52,9 @@ pub struct TomeApp {
     /// Kept for [`TomeApp::background_tick`], which runs without a frame.
     #[cfg_attr(not(target_os = "android"), allow(dead_code))]
     ctx: egui::Context,
+    /// When progress of a shared book last went to its server.
+    pub(super) progress_push: sharing::ProgressPush,
+    pub(super) resync: sharing::Resync,
     /// The running share server (Network Sharing preference).
     #[cfg(not(target_os = "android"))]
     pub(super) share: Option<crate::network::server::ShareServer>,
@@ -86,6 +89,8 @@ impl TomeApp {
                 maximized: values.window_maximized,
             },
             ctx: ctx.clone(),
+            progress_push: sharing::ProgressPush::default(),
+            resync: sharing::Resync::new(std::time::Instant::now()),
             #[cfg(not(target_os = "android"))]
             share: None,
         };
@@ -264,6 +269,7 @@ impl TomeApp {
         for event in self.jobs.poll() {
             self.on_job_event(event);
         }
+        self.push_progress_if_due();
         self.publish_now_playing();
     }
 
@@ -396,6 +402,7 @@ fn central(ui: &mut egui::Ui, cx: &mut ViewCx<'_>, has_library: bool) {
 impl eframe::App for TomeApp {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.tick(ctx);
+        self.resync_on_focus(ctx);
         self.track_window(ctx);
         ctx.request_repaint_after(self.next_wakeup());
     }

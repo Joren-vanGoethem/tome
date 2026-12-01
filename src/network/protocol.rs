@@ -1,7 +1,8 @@
 //! What a share server sends: `GET <share URL>/library` returns
 //! [`RemoteLibrary`] as JSON, `GET <share URL>/cover/<book id>` the cover
 //! image and `GET <share URL>/file/<file id>.<ext>` the audio file (with
-//! HTTP range support).
+//! HTTP range support). `POST <share URL>/progress` with a
+//! [`RemoteProgress`] stores a client's progress when it is newer.
 
 #[cfg(not(target_os = "android"))]
 use std::path::Path;
@@ -9,6 +10,7 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
+use super::progress::RemoteProgress;
 use crate::model::{ImportedChapter, ImportedFile};
 
 /// Bumped when the JSON changes incompatibly.
@@ -20,6 +22,9 @@ pub struct RemoteLibrary {
     /// The server's host name, shown to the user.
     pub name: String,
     pub files: Vec<RemoteFile>,
+    /// Listening progress per book; servers before 0.3 send none.
+    #[serde(default)]
+    pub progress: Vec<RemoteProgress>,
 }
 
 /// One audio file and the chapters it holds.
@@ -89,7 +94,6 @@ pub fn extension_of(path: &Path) -> String {
 }
 
 /// Parses the `<id>.<ext>` in a file URL.
-#[cfg(not(target_os = "android"))]
 pub fn parse_file_id(segment: &str) -> Option<i64> {
     segment.split('.').next()?.parse().ok()
 }

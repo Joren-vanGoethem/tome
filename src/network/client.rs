@@ -9,8 +9,10 @@ use std::time::Duration;
 
 use anyhow::{Context, Result, anyhow, bail};
 
+use super::progress::{self, ClientIds, RemoteProgress};
 use super::protocol::{RemoteFile, RemoteLibrary, VERSION};
 use crate::db::Database;
+use crate::model::Book;
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 /// Whole-request limit for JSON and covers; streams have none.
@@ -118,7 +120,80 @@ pub fn sync(db: &Database, root: &str) -> Result<SyncReport> {
     let gone = vanished(&known, root, &library);
     report.removed = gone.len();
     db.remove_files(&gone)?;
+    sync_progress(db, root, &library.progress)?;
     Ok(report)
+}
+
+/// Per book on this share, the newer progress wins: the server's is stored
+/// here, ours is sent to the server. One request per book that is newer
+/// here, which is the books listened to since the last sync.
+fn sync_progress(db: &Database, root: &str, theirs: &[RemoteProgress]) -> Result<()> {
+    let prefix = format!("{root}/");
+    let books = db.books()?;
+    let on_share = books.iter().filter(|b| {
+        b.chapters
+            .first()
+            .and_then(|c| c.path.to_str())
+            .is_some_and(|p| p.starts_with(&prefix))
+    });
+    for book in on_share {
+        let remote = theirs
+            .iter()
+            .find(|p| progress::holds(book, &ClientIds, p.book_file));
+        if let Some(remote) = remote
+            && progress::apply(db, book, &ClientIds, remote)?
+        {
+            continue;
+        }
+        let newer_here = remote.is_none_or(|r| book.last_played > r.last_played);
+        if newer_here && book.last_played > 0 {
+            push_book(root, book);
+        }
+    }
+    Ok(())
+}
+
+fn push_book(root: &str, book: &Book) {
+    let Some(progress) = progress::progress_of(book, &ClientIds) else {
+        return;
+    };
+    if let Err(e) = push_progress(root, &progress) {
+        log::warn!("cannot send the progress of {}: {e:#}", book.name);
+    }
+}
+
+/// `POST <root>/progress`. Servers before 0.3 answer 404, which is fine.
+pub fn push_progress(root: &str, progress: &RemoteProgress) -> Result<()> {
+    let url = format!("{root}/progress");
+    let body = serde_json::to_vec(progress)?;
+    match agent()
+        .post(&url)
+        .header("Content-Type", "application/json")
+        .send(&body[..])
+    {
+        Ok(_) | Err(ureq::Error::StatusCode(404)) => Ok(()),
+        Err(e) => Err(explain(root, e)),
+    }
+}
+
+/// Sends the progress of a book on a share from a short-lived thread, so
+/// the UI never waits for the network. Books on local storage are skipped.
+pub fn push_in_background(book: &Book) {
+    let Some(root) = book
+        .chapters
+        .first()
+        .and_then(|c| super::share_root(&c.path))
+        .map(str::to_string)
+    else {
+        return;
+    };
+    let book = book.clone();
+    let spawned = std::thread::Builder::new()
+        .name("tome-progress".into())
+        .spawn(move || push_book(&root, &book));
+    if let Err(e) = spawned {
+        log::warn!("cannot start sending progress: {e}");
+    }
 }
 
 fn import(
@@ -229,6 +304,7 @@ mod tests {
             version: VERSION,
             name: "srv".into(),
             files,
+            progress: Vec::new(),
         }
     }
 

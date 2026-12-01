@@ -37,9 +37,11 @@ impl Player {
         }
     }
 
-    /// Makes `id` the current book (no-op when it already is) and
-    /// stamps `last_played`. Returns false when the book does not exist.
-    pub(super) fn load_book(&mut self, id: BookId) -> bool {
+    /// Makes `id` the current book (no-op when it already is) and, when
+    /// `stamp`, `last_played`. Restoring the book at launch does not stamp:
+    /// `last_played` decides which device's progress wins a network sync.
+    /// Returns false when the book does not exist.
+    pub(super) fn load_book(&mut self, id: BookId, stamp: bool) -> bool {
         if self.book_id() == Some(id) {
             return true;
         }
@@ -47,11 +49,13 @@ impl Player {
             return false;
         };
         self.save_position();
-        book.last_played = unix_now();
-        log_db(
-            self.db.set_last_played(id, book.last_played),
-            "update last played",
-        );
+        if stamp {
+            book.last_played = unix_now();
+            log_db(
+                self.db.set_last_played(id, book.last_played),
+                "update last played",
+            );
+        }
         self.index = book.current_chapter_index();
         self.book = Some(book);
         true
@@ -59,7 +63,7 @@ impl Player {
 
     /// `continue_book`: the book's current chapter, at its saved position.
     pub(super) fn continue_book(&mut self, id: BookId, play: bool) -> bool {
-        if !self.load_book(id) {
+        if !self.load_book(id, play) {
             return false;
         }
         let index = self.book.as_ref().map_or(0, Book::current_chapter_index);
@@ -69,7 +73,7 @@ impl Player {
 
     /// For a chapter that is not the loaded current one.
     pub(super) fn start_chapter(&mut self, book: BookId, chapter: ChapterId) {
-        if !self.load_book(book) {
+        if !self.load_book(book, true) {
             return;
         }
         let Some(loaded) = self.book.as_ref() else {
@@ -181,6 +185,9 @@ impl Player {
     /// Re-reads the loaded book, keeping the current chapter and
     /// position; reloads the file only if its playback path changed.
     pub(super) fn reload_current_book(&mut self) {
+        if !self.playing {
+            self.adopt_newer_progress();
+        }
         let (Some(id), Some(chapter_id)) = (self.book_id(), self.chapter_id()) else {
             return;
         };
@@ -204,6 +211,37 @@ impl Player {
         }
     }
 
+    /// Switches to the stored progress of the paused book when another
+    /// device (through the share server) stored newer progress.
+    pub(super) fn adopt_newer_progress(&mut self) {
+        let Some(id) = self.book_id() else {
+            return;
+        };
+        if let Ok(Some(fresh)) = self.fetch_book(id)
+            && self.listened_elsewhere(&fresh)
+        {
+            self.adopt(fresh);
+        }
+    }
+
+    /// A paused book whose stored progress is newer than ours came from
+    /// another device (network sync); saving our position would undo it.
+    fn listened_elsewhere(&self, fresh: &Book) -> bool {
+        let ours = self.book.as_ref().map_or(i64::MAX, |b| b.last_played);
+        !self.playing && fresh.last_played > ours
+    }
+
+    /// Continues the book from the stored progress instead of ours.
+    fn adopt(&mut self, fresh: Book) {
+        if fresh.position == BookPosition::Finished {
+            return self.unload();
+        }
+        let index = fresh.current_chapter_index();
+        self.book = Some(fresh);
+        self.loaded = None;
+        self.load_chapter(index, false);
+    }
+
     fn playback_path_is_loaded(&self, index: usize) -> bool {
         let (Some(book), Some(loaded)) = (self.book.as_ref(), self.loaded.as_ref()) else {
             return false;
@@ -214,7 +252,8 @@ impl Player {
         (self.resolve_path)(&self.db, &self.offline_dir, book, chapter) == *loaded
     }
 
-    /// Writes the engine position into the current chapter.
+    /// Writes the engine position into the current chapter; while playing
+    /// it also stamps `last_played`, so it reads "last listened".
     pub(super) fn save_position(&mut self) {
         self.last_save = Instant::now();
         if self.loaded.is_none() {
@@ -222,6 +261,20 @@ impl Player {
         }
         let position = self.position;
         self.set_chapter_position(self.index, position);
+        if self.playing {
+            self.stamp_last_played();
+        }
+    }
+
+    fn stamp_last_played(&mut self) {
+        let Some(book) = self.book.as_mut() else {
+            return;
+        };
+        book.last_played = unix_now();
+        log_db(
+            self.db.set_last_played(book.id, book.last_played),
+            "update last played",
+        );
     }
 
     /// A chapter's saved position goes back to its start.

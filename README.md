@@ -93,8 +93,10 @@ needed.
    then enter the access key.
 
 Shared books stream with seeking and appear in your phone's library with their
-covers. Tome syncs new and removed books each time it starts. Your phone keeps
-its own listening progress.
+covers. Tome syncs new and removed books, and your listening progress, when it
+starts and when you return to it. Whichever device listened last wins, so you
+can pause a book on the computer and continue it on the phone. While a shared
+book plays, the phone also sends its progress every two minutes and on pause.
 
 To listen away from home, open a book's menu and turn on **Available
 Offline**. Tome downloads the book to the phone and plays the download when the

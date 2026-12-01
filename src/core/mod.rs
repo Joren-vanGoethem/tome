@@ -283,6 +283,8 @@ impl Player {
         if self.book.is_none() {
             return;
         }
+        // Another device may have listened on since we paused.
+        self.adopt_newer_progress();
         if self.loaded.is_none() {
             return self.load_chapter(self.index, true);
         }

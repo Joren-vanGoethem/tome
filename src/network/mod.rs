@@ -12,12 +12,14 @@
 //! - `client`: library sync, covers and downloads.
 //! - `source`: seekable HTTP stream for the decoder.
 //! - `discovery`: finding servers with a UDP broadcast.
+//! - `progress`: listening progress exchanged in both directions.
 //! - `server` (desktop): the HTTP server and the discovery responder.
 
 pub mod client;
 pub mod discovery;
 #[cfg(all(test, not(target_os = "android")))]
 mod e2e;
+pub mod progress;
 pub mod protocol;
 #[cfg(not(target_os = "android"))]
 pub mod server;
