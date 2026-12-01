@@ -101,6 +101,10 @@ fn power_label(action: PowerAction) -> &'static str {
 }
 
 fn power_control(ui: &mut Ui, cx: &mut ViewCx<'_>) {
+    // Apps cannot suspend or power off a phone.
+    if cfg!(target_os = "android") {
+        return;
+    }
     let mut action = cx.player.power_action();
     ui.label(s::POWER_CONTROL);
     // Radio buttons instead of a combo box: a nested popup would close the

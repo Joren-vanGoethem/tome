@@ -15,13 +15,15 @@ use super::view::ViewCx;
 use super::widgets;
 
 const DIALOG_WIDTH: f32 = 420.0;
+/// Room left around a dialog on a phone screen.
+const SCREEN_MARGIN: f32 = 48.0;
 
 pub fn show(ctx: &egui::Context, cx: &mut ViewCx<'_>) {
     let Some(dialog) = cx.state.dialog.clone() else {
         return;
     };
     let modal = egui::Modal::new(Id::unique("tome-dialog")).show(ctx, |ui| {
-        ui.set_width(DIALOG_WIDTH);
+        ui.set_width(DIALOG_WIDTH.min(ctx.content_rect().width() - SCREEN_MARGIN));
         match dialog {
             Dialog::ConfirmRemove(book) => confirm_remove(ui, cx, book),
             Dialog::FileNotFound { chapter, path, .. } => file_not_found(ui, cx, chapter, &path),

@@ -72,11 +72,18 @@ pub fn show(ui: &mut Ui, cx: &mut ViewCx<'_>, book: &Book) {
             if cx.library.has_missing_files(book) {
                 banner(ui);
             }
-            ui.horizontal_top(|ui| {
-                widgets::cover(ui, cx.covers, book, DETAIL_COVER, Sense::hover());
-                ui.add_space(16.0);
-                ui.vertical(|ui| info(ui, cx, book));
-            });
+            if widgets::is_compact(ui) {
+                let px = DETAIL_COVER.min(ui.available_width() as u32);
+                ui.vertical_centered(|ui| widgets::cover(ui, cx.covers, book, px, Sense::hover()));
+                ui.add_space(12.0);
+                info(ui, cx, book);
+            } else {
+                ui.horizontal_top(|ui| {
+                    widgets::cover(ui, cx.covers, book, DETAIL_COVER, Sense::hover());
+                    ui.add_space(16.0);
+                    ui.vertical(|ui| info(ui, cx, book));
+                });
+            }
             ui.add_space(16.0);
             chapters(ui, cx, book);
         });
@@ -98,9 +105,16 @@ fn banner(ui: &mut Ui) {
 fn info(ui: &mut Ui, cx: &mut ViewCx<'_>, book: &Book) {
     let sum = summary(cx, book);
     let palette = theme::palette_of(ui);
-    ui.horizontal(|ui| {
-        ui.heading(RichText::new(&book.name).strong().size(24.0));
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+    ui.horizontal_top(|ui| {
+        // Leaves room for the menu button; long titles wrap on phones.
+        let title = Vec2::new(
+            (ui.available_width() - 36.0).max(0.0),
+            ui.available_height(),
+        );
+        ui.allocate_ui(title, |ui| {
+            ui.add(Label::new(RichText::new(&book.name).strong().size(24.0)).wrap());
+        });
+        ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
             detail_menu(ui, cx, book)
         });
     });
@@ -154,7 +168,8 @@ fn detail_menu(ui: &mut Ui, cx: &mut ViewCx<'_>, book: &Book) {
         if ui.add_enabled(can_offline, checkbox).changed() {
             cx.push(Action::SetOffline(book.id, offline));
         }
-        if ui.button(s::OPEN_IN_FILES).clicked() {
+        // Android has no file manager to hand a folder to.
+        if cfg!(not(target_os = "android")) && ui.button(s::OPEN_IN_FILES).clicked() {
             cx.push(Action::OpenInFiles(book.id));
         }
         if ui.button(s::EDIT_PEOPLE).clicked() {

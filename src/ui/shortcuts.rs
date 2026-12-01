@@ -11,7 +11,8 @@ use super::actions::Action;
 
 pub const VOLUME_STEP: f32 = 0.1;
 
-const GLOBAL: [(Modifiers, Key, Action); 5] = [
+const GLOBAL: [(Modifiers, Key, Action); 6] = [
+    (Modifiers::NONE, Key::BrowserBack, Action::SystemBack),
     (Modifiers::COMMAND, Key::Q, Action::Quit),
     (Modifiers::COMMAND, Key::W, Action::Quit),
     (Modifiers::COMMAND, Key::F, Action::OpenSearch),

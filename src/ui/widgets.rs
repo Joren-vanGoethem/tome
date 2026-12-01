@@ -17,6 +17,15 @@ use super::icons::{self, Icon, arc_points};
 use super::strings as s;
 use super::theme::{self, COVER_RADIUS};
 
+/// Below this width (phones in portrait) pages stack instead of using
+/// side-by-side columns.
+pub const COMPACT_WIDTH: f32 = 600.0;
+
+/// Whether `ui` is narrower than [`COMPACT_WIDTH`].
+pub fn is_compact(ui: &Ui) -> bool {
+    ui.ctx().content_rect().width() < COMPACT_WIDTH
+}
+
 /// Square cover of `px` logical pixels; a book icon when there is none.
 pub fn cover(ui: &mut Ui, covers: &mut Covers, book: &Book, px: u32, sense: Sense) -> Response {
     let size = Vec2::splat(px as f32);

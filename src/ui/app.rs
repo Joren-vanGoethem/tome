@@ -49,6 +49,9 @@ pub struct TomeApp {
     remote: RemoteInbox,
     mpris: Option<MprisHandle>,
     geometry: Geometry,
+    /// Kept for [`TomeApp::background_tick`], which runs without a frame.
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    ctx: egui::Context,
 }
 
 impl TomeApp {
@@ -79,6 +82,7 @@ impl TomeApp {
                 height: values.window_height,
                 maximized: values.window_maximized,
             },
+            ctx: ctx.clone(),
         };
         app.player.restore_last_played(values.replay, app.skip());
         app.reload_library();
@@ -222,7 +226,29 @@ impl TomeApp {
         }
     }
 
-    fn next_wakeup(&self) -> Duration {
+    /// Everything that must keep running while no frame is drawn: remote
+    /// commands, player events (chapter changes, saved progress), jobs.
+    fn tick(&mut self, ctx: &egui::Context) {
+        self.drain_remote(ctx);
+        for event in self.player.update() {
+            self.on_player_event(ctx, event);
+        }
+        for event in self.jobs.poll() {
+            self.on_job_event(event);
+        }
+        self.publish_now_playing();
+    }
+
+    /// Runs [`Self::tick`] while Android has taken the window away (screen
+    /// off, app in the background); returns how long until the next tick.
+    #[cfg(target_os = "android")]
+    pub(super) fn background_tick(&mut self) -> Duration {
+        let ctx = self.ctx.clone();
+        self.tick(&ctx);
+        self.next_wakeup()
+    }
+
+    pub(super) fn next_wakeup(&self) -> Duration {
         let mut next = self.player.next_update_in().min(MAX_IDLE);
         if self.jobs.is_running() {
             next = next.min(POLL_INTERVAL);
@@ -279,6 +305,7 @@ impl TomeApp {
 
 fn layout(ui: &mut egui::Ui, cx: &mut ViewCx<'_>) {
     let has_library = !cx.library.storages.is_empty();
+    safe_area(ui);
     egui::Panel::top("tome-header").show(ui, |ui| header::show(ui, cx, has_library));
     if cx.state.search.open {
         egui::Panel::top("tome-search").show(ui, |ui| search::bar(ui, cx));
@@ -287,6 +314,24 @@ fn layout(ui: &mut egui::Ui, cx: &mut ViewCx<'_>) {
         egui::Panel::bottom("tome-player").show(ui, |ui| player_bar::show(ui, cx));
     }
     egui::CentralPanel::default().show(ui, |ui| central(ui, cx, has_library));
+}
+
+/// The root `Ui` spans the whole window, but the bottom of the safe area
+/// (Android's navigation bar and keyboard) must stay clear; a plain panel
+/// reserves it. Nothing is reserved on the desktop.
+fn safe_area(ui: &mut egui::Ui) {
+    let ctx = ui.ctx().clone();
+    let bottom = ctx.viewport_rect().bottom() - ctx.content_rect().bottom();
+    if bottom <= 0.0 {
+        return;
+    }
+    let frame = egui::Frame::NONE.fill(ui.visuals().panel_fill);
+    egui::Panel::bottom("tome-safe-area")
+        .frame(frame)
+        .show_separator_line(false)
+        .resizable(false)
+        .exact_size(bottom)
+        .show(ui, |_| {});
 }
 
 fn central(ui: &mut egui::Ui, cx: &mut ViewCx<'_>, has_library: bool) {
@@ -315,14 +360,7 @@ fn central(ui: &mut egui::Ui, cx: &mut ViewCx<'_>, has_library: bool) {
 
 impl eframe::App for TomeApp {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        self.drain_remote(ctx);
-        for event in self.player.update() {
-            self.on_player_event(ctx, event);
-        }
-        for event in self.jobs.poll() {
-            self.on_job_event(event);
-        }
-        self.publish_now_playing();
+        self.tick(ctx);
         self.track_window(ctx);
         ctx.request_repaint_after(self.next_wakeup());
     }
@@ -333,6 +371,9 @@ impl eframe::App for TomeApp {
         let mut actions = self.shortcuts(&ctx);
         actions.extend(self.render(ui, &ctx));
         actions.extend(Self::dropped_files(&ctx));
+        if let Some(event) = self.jobs.show_browser(&ctx) {
+            self.on_job_event(event);
+        }
         for action in actions {
             self.apply(&ctx, action);
         }

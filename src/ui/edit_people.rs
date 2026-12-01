@@ -54,7 +54,7 @@ pub fn show(ui: &mut Ui, cx: &mut ViewCx<'_>, book: BookId) {
 
 fn name_field(ui: &mut Ui, label: &str, value: &mut String) {
     ui.label(label);
-    ui.add(egui::TextEdit::singleline(value).desired_width(FIELD_WIDTH));
+    ui.add(egui::TextEdit::singleline(value).desired_width(FIELD_WIDTH.min(ui.available_width())));
     ui.add_space(4.0);
 }
 

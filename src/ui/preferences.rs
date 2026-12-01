@@ -14,6 +14,8 @@ use super::theme;
 use super::view::ViewCx;
 use super::widgets;
 
+const WINDOW_WIDTH: f32 = 520.0;
+
 /// The default storage and the only storage cannot be removed.
 pub fn can_remove(storage: &Storage, count: usize) -> bool {
     !storage.default && count > 1
@@ -21,18 +23,30 @@ pub fn can_remove(storage: &Storage, count: usize) -> bool {
 
 pub fn show(ctx: &egui::Context, cx: &mut ViewCx<'_>) {
     let mut open = cx.state.preferences.open;
-    egui::Window::new(s::PREFERENCES)
+    let screen = ctx.content_rect();
+    let window = egui::Window::new(s::PREFERENCES)
         .open(&mut open)
         .collapsible(false)
         .resizable(true)
-        .default_width(520.0)
-        .show(ctx, |ui| {
-            egui::ScrollArea::vertical().show(ui, |ui| {
-                general(ui, cx);
-                ui.separator();
-                storage(ui, cx);
-            });
+        .default_width(WINDOW_WIDTH.min(screen.width() - 16.0))
+        .max_width(screen.width() - 16.0)
+        .max_height(screen.height() - 32.0);
+    // Phones: a centred sheet using the whole screen.
+    let window = if screen.width() < widgets::COMPACT_WIDTH {
+        let size = egui::vec2(screen.width() - 32.0, screen.height() - 96.0);
+        window
+            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+            .fixed_size(size)
+    } else {
+        window
+    };
+    window.show(ctx, |ui| {
+        egui::ScrollArea::vertical().show(ui, |ui| {
+            general(ui, cx);
+            ui.separator();
+            storage(ui, cx);
         });
+    });
     cx.state.preferences.open = open;
 }
 
@@ -113,7 +127,8 @@ fn storage_row(ui: &mut Ui, cx: &mut ViewCx<'_>, storage: &Storage, count: usize
                 ui.label(RichText::new(s::PREF_DEFAULT).color(palette.accent));
             }
         });
-        ui.horizontal(|ui| storage_buttons(ui, cx, storage, count));
+        // Wraps so the buttons fit a phone screen.
+        ui.horizontal_wrapped(|ui| storage_buttons(ui, cx, storage, count));
         rebase_entry(ui, cx, storage);
     });
 }

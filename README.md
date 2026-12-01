@@ -4,7 +4,7 @@
 
 # Tome
 
-**An audiobook player for Wayland and Hyprland, written in Rust.**
+**An audiobook player for Wayland, Hyprland and Android, written in Rust.**
 
 ![Tome showing a library and the player bar](docs/library.png)
 
@@ -24,10 +24,12 @@
   keep your changes and your files stay untouched.
 - ⌨️ **Desktop friendly** — MPRIS for media keys, `playerctl` and waybar, a
   control CLI, and no sleep while a book plays.
+- 📱 **Android too** — the same app on your phone, playing on with the screen
+  off, with lock-screen, notification and headset controls.
 
 Tome needs no GTK, GStreamer or GNOME services.
 
-## Install
+## Install on Linux
 
 You need Rust 1.95 or later and the ALSA headers (`alsa-lib` on Arch Linux).
 
@@ -40,6 +42,41 @@ make install    # installs to ~/.local
 
 For a system-wide install, run `sudo make install PREFIX=/usr/local` after
 `make`.
+
+## Android
+
+<img src="docs/android.png" width="280" align="right" alt="Tome on an Android phone">
+
+Tome runs on Android 8.0 and later. Download `tome.apk` from the
+[latest release](https://github.com/Joren-vanGoethem/tome/releases/latest)
+and open it on your phone, allowing installs from your browser or file
+manager when Android asks.
+
+On first launch:
+
+1. Allow Tome to read your audio files.
+2. Tap **Select Folder** and pick the folder with your audiobooks, such as
+   `Audiobooks` in your phone's storage.
+3. Optional: tap **Allow Access to All Files** in the folder picker, so Tome
+   also shows cover images stored next to your audio files.
+
+The back gesture leaves Tome playing in the background. Tome keeps its library
+in its own app storage and never changes your audio files.
+
+To build the APK yourself, install the Android SDK with the NDK, a JDK 17 and
+two Rust targets:
+
+```sh
+rustup target add aarch64-linux-android x86_64-linux-android
+export ANDROID_HOME=~/Android/Sdk      # wherever your SDK lives
+make apk                               # target/android/tome.apk
+make apk-install                       # install over adb
+```
+
+`make apk ANDROID_ABIS="arm64-v8a x86_64"` adds emulator support. The build
+uses no Gradle; [`android/build.sh`](android/build.sh) lists every step.
+
+<br clear="right">
 
 ## Control it from anywhere
 
@@ -82,6 +119,8 @@ the installed desktop file call Tome by its full path.
 | Library | `~/.local/share/tome/tome.db` |
 | Settings | `~/.config/tome/settings.json` |
 | Covers and offline copies | `~/.cache/tome/` |
+
+On Android, all three live in Tome's private app storage.
 
 ## License
 

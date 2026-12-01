@@ -26,6 +26,11 @@ use super::widgets;
 const BAR_COVER: u32 = 46;
 const RIGHT_CONTROLS: f32 = 170.0;
 const TIME_LABEL: f32 = 64.0;
+const TITLES_WIDTH: f32 = 180.0;
+/// Rewind, play and forward buttons with their spacing.
+const COMPACT_TRANSPORT: f32 = 150.0;
+/// Speed and sleep-timer buttons on the compact seek row.
+const COMPACT_RIGHT: f32 = 110.0;
 
 /// Seek-bar labels: elapsed and "-remaining", both speed-adjusted and
 /// formatted with the chapter length as the hour-width reference.
@@ -42,15 +47,14 @@ pub fn show(ui: &mut Ui, cx: &mut ViewCx<'_>) {
     };
     let (book, chapter) = (book.clone(), chapter.clone());
     ui.add_space(6.0);
+    if widgets::is_compact(ui) {
+        compact(ui, cx, &book, &chapter);
+        ui.add_space(6.0);
+        return;
+    }
     ui.horizontal(|ui| {
-        let cover = widgets::cover(ui, cx.covers, &book, BAR_COVER, Sense::click());
-        if cover
-            .on_hover_cursor(egui::CursorIcon::PointingHand)
-            .clicked()
-        {
-            cx.push(Action::OpenDetail(book.id));
-        }
-        titles(ui, &book, &chapter);
+        cover(ui, cx, &book);
+        titles(ui, &book, &chapter, TITLES_WIDTH);
         transport(ui, cx);
         let seek_width = (ui.available_width() - RIGHT_CONTROLS).max(120.0);
         seek_bar(ui, cx, &chapter, seek_width);
@@ -61,10 +65,37 @@ pub fn show(ui: &mut Ui, cx: &mut ViewCx<'_>) {
     ui.add_space(6.0);
 }
 
-fn titles(ui: &mut Ui, book: &Book, chapter: &Chapter) {
+/// Phones: cover, titles and transport, with the seek bar, speed and
+/// sleep timer on a second row (volume is on the hardware keys).
+fn compact(ui: &mut Ui, cx: &mut ViewCx<'_>, book: &Book, chapter: &Chapter) {
+    ui.horizontal(|ui| {
+        cover(ui, cx, book);
+        let width = (ui.available_width() - COMPACT_TRANSPORT).max(60.0);
+        titles(ui, book, chapter, width);
+        transport(ui, cx);
+    });
+    ui.horizontal(|ui| {
+        let seek_width = (ui.available_width() - COMPACT_RIGHT).max(120.0);
+        seek_bar(ui, cx, chapter, seek_width);
+        speed_popover(ui, cx);
+        timer_popover(ui, cx);
+    });
+}
+
+fn cover(ui: &mut Ui, cx: &mut ViewCx<'_>, book: &Book) {
+    let cover = widgets::cover(ui, cx.covers, book, BAR_COVER, Sense::click());
+    if cover
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .clicked()
+    {
+        cx.push(Action::OpenDetail(book.id));
+    }
+}
+
+fn titles(ui: &mut Ui, book: &Book, chapter: &Chapter, width: f32) {
     let muted = theme::palette_of(ui).muted;
     ui.vertical(|ui| {
-        ui.set_width(180.0);
+        ui.set_width(width);
         ui.add(Label::new(RichText::new(&book.name).strong()).truncate());
         ui.add(Label::new(RichText::new(chapter.display_name()).color(muted)).truncate());
     });

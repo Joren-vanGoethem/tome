@@ -13,12 +13,18 @@ pub const MAIN_MENU: &str = "Main Menu";
 
 // Welcome / import
 pub const WELCOME_TITLE: &str = "Welcome to Tome";
+#[cfg(not(target_os = "android"))]
 pub const WELCOME_TEXT: &str =
     "Select a folder with your audiobooks, or drop them onto this window.";
+#[cfg(target_os = "android")]
+pub const WELCOME_TEXT: &str = "Select the folder on your phone that holds your audiobooks.";
 pub const SELECT_FOLDER: &str = "Select Folder";
 pub const CREATE_DEFAULT_DIR: &str = "Create Default Audiobooks Directory";
 pub const USE_DEFAULT_DIR_ONLY: &str = "Done";
+#[cfg(not(target_os = "android"))]
 pub const TYPE_PATH_HINT: &str = "…or type a folder path, e.g. /home/me/Audiobooks";
+#[cfg(target_os = "android")]
+pub const TYPE_PATH_HINT: &str = "…or type a path, e.g. /sdcard/Audiobooks";
 pub const ADD: &str = "Add";
 pub const DROP_HINT: &str = "Drop audiobooks here…";
 pub const IMPORTING_TITLE: &str = "Importing…";
@@ -100,6 +106,17 @@ pub const REMOVE: &str = "Remove";
 pub const CLOSE: &str = "Close";
 pub const LOCATE: &str = "Locate";
 pub const BROWSE: &str = "Browse…";
+
+// Built-in folder browser
+pub const CHOOSE_FOLDER: &str = "Choose a Folder";
+pub const CHOOSE_FILE: &str = "Choose a File";
+pub const FOLDER_UP: &str = "Up";
+pub const FOLDER_EMPTY: &str = "No folders here.";
+pub const USE_FOLDER: &str = "Use This Folder";
+pub const CANNOT_OPEN_FOLDER: &str = "Cannot open this folder";
+pub const STORAGE_ACCESS_HINT: &str =
+    "Tome can only see audio files. Allow access to all files to show covers and every folder.";
+pub const STORAGE_ACCESS_GRANT: &str = "Allow Access to All Files";
 pub const REMOVE_BOOK_TITLE: &str = "Remove This Book?";
 pub const REMOVE_BOOK_TEXT: &str =
     "The book is hidden while its files exist, and deleted from the library otherwise.";

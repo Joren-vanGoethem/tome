@@ -1,0 +1,17 @@
+[package]
+name = "tome-android"
+version = "0.1.0"
+license = "GPL-3.0-or-later"
+description = "Android shell for Tome: exports the NativeActivity and JNI entry points"
+edition = "2024"
+publish = false
+
+[lib]
+name = "tome_android"
+path = "src/lib.rs"
+crate-type = ["cdylib"]
+
+# Empty on the desktop: the library only exports symbols on Android.
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21.1"
+tome = { path = ".." }

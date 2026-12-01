@@ -20,6 +20,7 @@ impl TomeApp {
         match action {
             Action::OpenDetail(id) => self.open_page(Page::Detail(id)),
             Action::Back => self.open_page(Page::Library),
+            Action::SystemBack => self.system_back(),
             Action::SelectView(view) => {
                 self.state.view = view;
                 self.state.selected_name = None;
@@ -105,6 +106,30 @@ impl TomeApp {
     fn open_page(&mut self, page: Page) {
         self.state.page = page;
         self.close_search();
+    }
+
+    /// Closes the browser, a dialog, preferences, search or the detail
+    /// page, in that order; on the library page Tome goes to the background.
+    fn system_back(&mut self) {
+        if self.jobs.close_browser() {
+            return;
+        }
+        if self.state.dialog.take().is_some() {
+            return;
+        }
+        if self.state.preferences.open {
+            self.state.preferences.open = false;
+            return;
+        }
+        if self.state.search.open {
+            self.close_search();
+            return;
+        }
+        if let Page::Detail(_) = self.state.page {
+            self.open_page(Page::Library);
+            return;
+        }
+        crate::system::move_to_background();
     }
 
     fn open_search(&mut self) {

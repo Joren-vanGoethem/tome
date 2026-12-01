@@ -4,18 +4,11 @@
 
 use std::thread;
 
-use anyhow::Context;
 use crossbeam_channel::Receiver;
-use zbus::blocking::{Connection, Proxy};
 
 use super::PowerAction;
 use crate::audio::{Engine, EngineCommand, EngineEvent};
 use crate::system::inhibit::SleepInhibitor;
-
-// Same logind endpoint as `system::inhibit` (its constants are private there).
-const LOGIND_DESTINATION: &str = "org.freedesktop.login1";
-const LOGIND_PATH: &str = "/org/freedesktop/login1";
-const LOGIND_MANAGER: &str = "org.freedesktop.login1.Manager";
 
 pub(crate) trait Host {
     fn send(&self, command: EngineCommand);
@@ -72,10 +65,25 @@ impl Host for SystemHost {
 
 /// `org.freedesktop.login1.Manager.<method>(interactive = true)`. Shutdown
 /// also goes through logind (no GNOME session manager on Hyprland).
+#[cfg(not(target_os = "android"))]
 fn call_logind(method: &str) -> anyhow::Result<()> {
+    use anyhow::Context;
+    use zbus::blocking::{Connection, Proxy};
+
+    // Same logind endpoint as `system::inhibit` (its constants are private there).
+    const LOGIND_DESTINATION: &str = "org.freedesktop.login1";
+    const LOGIND_PATH: &str = "/org/freedesktop/login1";
+    const LOGIND_MANAGER: &str = "org.freedesktop.login1.Manager";
+
     let connection = Connection::system().context("no D-Bus system bus")?;
     let proxy = Proxy::new(&connection, LOGIND_DESTINATION, LOGIND_PATH, LOGIND_MANAGER)?;
     proxy
         .call::<_, _, ()>(method, &(true,))
         .with_context(|| format!("logind refused {method}"))
+}
+
+/// Apps cannot suspend or power off an Android phone.
+#[cfg(target_os = "android")]
+fn call_logind(method: &str) -> anyhow::Result<()> {
+    anyhow::bail!("{method} is not available on Android")
 }

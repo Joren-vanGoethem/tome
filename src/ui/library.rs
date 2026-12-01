@@ -19,16 +19,32 @@ const CARD_MARGIN: i8 = 8;
 const GRID_GAP: f32 = 16.0;
 const MAX_COLUMNS: usize = 6;
 const PLAY_BUTTON: f32 = 48.0;
+const MIN_CARD_COVER: u32 = 100;
 
-/// 1–6 columns of cards that fit `width`.
-pub fn grid_columns(width: f32) -> usize {
-    let card = CARD_COVER as f32 + 2.0 * CARD_MARGIN as f32;
+/// 1–6 columns of cards with `cover`-pixel covers that fit `width`.
+pub fn grid_columns(width: f32, cover: u32) -> usize {
+    let card = cover as f32 + 2.0 * CARD_MARGIN as f32;
     let fit = ((width + GRID_GAP) / (card + GRID_GAP)).floor() as usize;
     fit.clamp(1, MAX_COLUMNS)
 }
 
+/// Cover size of a card: two columns on phones, [`CARD_COVER`] otherwise.
+pub fn card_cover(width: f32, compact: bool) -> u32 {
+    if !compact {
+        return CARD_COVER;
+    }
+    let half = (width - GRID_GAP) / 2.0 - 2.0 * CARD_MARGIN as f32;
+    (half.floor().max(0.0) as u32).clamp(MIN_CARD_COVER, CARD_COVER)
+}
+
 pub fn show(ui: &mut Ui, cx: &mut ViewCx<'_>) {
-    if cx.state.view != LibraryView::Recent {
+    if cx.state.view != LibraryView::Recent && widgets::is_compact(ui) {
+        egui::Panel::top("tome-names").show(ui, |ui| {
+            egui::ScrollArea::horizontal().show(ui, |ui| {
+                ui.horizontal(|ui| name_items(ui, cx));
+            });
+        });
+    } else if cx.state.view != LibraryView::Recent {
         egui::Panel::left("tome-names")
             .resizable(true)
             .default_size(200.0)
@@ -38,21 +54,26 @@ pub fn show(ui: &mut Ui, cx: &mut ViewCx<'_>) {
 }
 
 fn sidebar(ui: &mut Ui, cx: &mut ViewCx<'_>) {
+    egui::ScrollArea::vertical().show(ui, |ui| {
+        ui.add_space(6.0);
+        name_items(ui, cx);
+    });
+}
+
+/// "All" plus every author or reader, in the sidebar or the phone chip row.
+fn name_items(ui: &mut Ui, cx: &mut ViewCx<'_>) {
     let library = cx.library;
     let names = name_list(&library.books, cx.state.view, &cx.filter(None));
     let selected = cx.state.selected_name.clone();
-    egui::ScrollArea::vertical().show(ui, |ui| {
-        ui.add_space(6.0);
-        if ui.selectable_label(selected.is_none(), s::ALL).clicked() {
-            cx.push(Action::SelectName(None));
+    if ui.selectable_label(selected.is_none(), s::ALL).clicked() {
+        cx.push(Action::SelectName(None));
+    }
+    for name in names {
+        let is_selected = selected.as_deref() == Some(name.as_str());
+        if ui.selectable_label(is_selected, name.as_str()).clicked() {
+            cx.push(Action::SelectName(Some(name)));
         }
-        for name in names {
-            let is_selected = selected.as_deref() == Some(name.as_str());
-            if ui.selectable_label(is_selected, name.as_str()).clicked() {
-                cx.push(Action::SelectName(Some(name)));
-            }
-        }
-    });
+    }
 }
 
 fn grid(ui: &mut Ui, cx: &mut ViewCx<'_>) {
@@ -63,8 +84,9 @@ fn grid(ui: &mut Ui, cx: &mut ViewCx<'_>) {
         empty_library(ui, cx.state.view);
         return;
     }
-    let columns = grid_columns(ui.available_width());
-    let card_width = CARD_COVER as f32 + 2.0 * CARD_MARGIN as f32;
+    let cover = card_cover(ui.available_width(), widgets::is_compact(ui));
+    let columns = grid_columns(ui.available_width(), cover);
+    let card_width = cover as f32 + 2.0 * CARD_MARGIN as f32;
     let used = columns as f32 * card_width + (columns - 1) as f32 * GRID_GAP;
     let indent = ((ui.available_width() - used) / 2.0).max(0.0);
     egui::ScrollArea::vertical()
@@ -76,7 +98,7 @@ fn grid(ui: &mut Ui, cx: &mut ViewCx<'_>) {
                     ui.add_space(indent);
                     ui.spacing_mut().item_spacing.x = GRID_GAP;
                     for book in row {
-                        card(ui, cx, book);
+                        card(ui, cx, book, cover);
                     }
                 });
                 ui.add_space(GRID_GAP);
@@ -92,16 +114,16 @@ fn empty_library(ui: &mut Ui, view: LibraryView) {
     widgets::empty_state(ui, s::NO_BOOKS, "");
 }
 
-fn card(ui: &mut Ui, cx: &mut ViewCx<'_>, book: &Book) {
+fn card(ui: &mut Ui, cx: &mut ViewCx<'_>, book: &Book, cover_px: u32) {
     let palette = theme::palette_of(ui);
     let frame = egui::Frame::new()
         .fill(palette.card)
         .corner_radius(CornerRadius::same(CARD_RADIUS))
         .inner_margin(Margin::same(CARD_MARGIN));
     frame.show(ui, |ui| {
-        ui.set_width(CARD_COVER as f32);
+        ui.set_width(cover_px as f32);
         ui.vertical(|ui| {
-            let cover = widgets::cover(ui, cx.covers, book, CARD_COVER, Sense::click());
+            let cover = widgets::cover(ui, cx.covers, book, cover_px, Sense::click());
             cover_overlay(ui, cx, book, &cover);
             if cover.clicked() {
                 cx.push(Action::OpenDetail(book.id));
@@ -211,7 +233,8 @@ pub fn book_menu(ui: &mut Ui, cx: &mut ViewCx<'_>, book: &Book) {
     {
         cx.push(Action::RemoveFromRecents(book.id));
     }
-    if ui.button(s::OPEN_IN_FILES).clicked() {
+    // Android has no file manager to hand a folder to.
+    if cfg!(not(target_os = "android")) && ui.button(s::OPEN_IN_FILES).clicked() {
         cx.push(Action::OpenInFiles(book.id));
     }
     if ui.button(s::EDIT_PEOPLE).clicked() {
@@ -248,8 +271,18 @@ mod tests {
 
     #[test]
     fn grid_has_one_to_six_columns() {
-        assert_eq!(grid_columns(100.0), 1);
-        assert_eq!(grid_columns(216.0 * 2.0 + GRID_GAP), 2);
-        assert_eq!(grid_columns(10_000.0), MAX_COLUMNS);
+        assert_eq!(grid_columns(100.0, CARD_COVER), 1);
+        assert_eq!(grid_columns(216.0 * 2.0 + GRID_GAP, CARD_COVER), 2);
+        assert_eq!(grid_columns(10_000.0, CARD_COVER), MAX_COLUMNS);
+    }
+
+    #[test]
+    fn phones_get_two_columns_of_smaller_cards() {
+        let width = 380.0;
+        let cover = card_cover(width, true);
+        assert!(cover < CARD_COVER);
+        assert_eq!(grid_columns(width, cover), 2);
+        assert_eq!(card_cover(width, false), CARD_COVER);
+        assert_eq!(card_cover(10_000.0, true), CARD_COVER);
     }
 }

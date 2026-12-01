@@ -22,12 +22,15 @@ pub fn show(ui: &mut Ui, cx: &mut ViewCx<'_>) {
         ui.add_space(6.0);
         ui.label(RichText::new(s::WELCOME_TEXT).color(muted));
         ui.add_space(18.0);
-        ui.set_max_width(CONTENT_WIDTH);
+        ui.set_max_width(CONTENT_WIDTH.min(ui.available_width()));
         default_dir_switch(ui, cx);
         ui.add_space(10.0);
         folder_choice(ui, cx);
-        ui.add_space(14.0);
-        ui.label(RichText::new(s::DROP_HINT).color(muted));
+        // Phones have no drag and drop.
+        if cfg!(not(target_os = "android")) {
+            ui.add_space(14.0);
+            ui.label(RichText::new(s::DROP_HINT).color(muted));
+        }
     });
 }
 

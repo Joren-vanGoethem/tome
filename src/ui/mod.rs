@@ -14,6 +14,7 @@ mod covers;
 mod detail;
 mod dialogs;
 mod edit_people;
+mod folder_browser;
 mod handlers;
 mod header;
 mod icons;
@@ -25,6 +26,8 @@ mod library_ops;
 mod player_bar;
 mod preferences;
 mod search;
+#[cfg(target_os = "android")]
+mod shared;
 mod shortcuts;
 mod sleep_timer;
 mod state;
@@ -46,8 +49,12 @@ use crate::db::Database;
 use crate::remote::{NowPlaying, RemoteCommand, RemoteLink, SharedNowPlaying};
 use crate::settings::SettingsStore;
 use crate::system::mpris::MprisHandle;
-use crate::system::{APP_ID, compositor_manages_geometry};
+#[cfg(target_os = "android")]
+pub use shared::{AppHandle, creator};
+#[cfg(target_os = "android")]
+pub use strings::APP_NAME;
 
+#[cfg(not(target_os = "android"))]
 const MIN_WINDOW: [f32; 2] = [420.0, 480.0];
 
 /// Receiving side of the remote link (MPRIS / CLI commands), kept by the UI.
@@ -109,7 +116,10 @@ pub struct AppContext {
     pub mpris: Option<MprisHandle>,
 }
 
+#[cfg(not(target_os = "android"))]
 fn native_options(settings: &SettingsStore) -> eframe::NativeOptions {
+    use crate::system::{APP_ID, compositor_manages_geometry};
+
     let values = &settings.values;
     let viewport = egui::ViewportBuilder::default()
         .with_app_id(APP_ID)
@@ -125,6 +135,7 @@ fn native_options(settings: &SettingsStore) -> eframe::NativeOptions {
 }
 
 /// Opens the main window and runs until it is closed.
+#[cfg(not(target_os = "android"))]
 pub fn run(context: AppContext) -> anyhow::Result<()> {
     let options = native_options(&context.settings);
     eframe::run_native(

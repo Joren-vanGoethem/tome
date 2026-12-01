@@ -29,6 +29,8 @@ pub enum Action {
     // Navigation
     OpenDetail(BookId),
     Back,
+    /// Android's back gesture: closes the topmost layer, then backgrounds.
+    SystemBack,
     SelectView(LibraryView),
     SelectName(Option<String>),
     /// Search result click on an author/reader name.

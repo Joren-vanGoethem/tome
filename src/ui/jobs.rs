@@ -1,6 +1,6 @@
 //! Background work owned by the UI: scans, drag-and-drop copies, offline
 //! copies and file pickers (rfd runs on its own thread so a slow or missing
-//! portal never blocks rendering).
+//! portal never blocks rendering; Android uses the built-in browser).
 
 use std::path::PathBuf;
 use std::thread;
@@ -13,6 +13,7 @@ use crate::model::BookId;
 use crate::offline::{self, OfflineEvent};
 
 use super::actions::PickPurpose;
+use super::folder_browser::{self, FolderBrowser, Outcome};
 use super::strings as s;
 
 /// How often running jobs are polled when nothing else wakes the UI.
@@ -50,6 +51,7 @@ pub struct Jobs {
     copy: Option<(Receiver<CopyEvent>, f32)>,
     offline: Vec<OfflineJob>,
     picker: Option<(PickPurpose, Receiver<Option<PathBuf>>)>,
+    browser: Option<FolderBrowser>,
 }
 
 fn drain<T>(events: &Receiver<T>) -> (Vec<T>, bool) {
@@ -63,6 +65,12 @@ fn drain<T>(events: &Receiver<T>) -> (Vec<T>, bool) {
     }
 }
 
+#[cfg(target_os = "android")]
+fn run_picker(_purpose: &PickPurpose) -> Option<PathBuf> {
+    None
+}
+
+#[cfg(not(target_os = "android"))]
 fn run_picker(purpose: &PickPurpose) -> Option<PathBuf> {
     let dialog = rfd::FileDialog::new();
     let PickPurpose::Locate { extension, .. } = purpose else {
@@ -87,11 +95,11 @@ impl Jobs {
     }
 
     pub fn is_running(&self) -> bool {
-        self.is_busy() || self.picker.is_some()
+        self.is_busy() || self.picker_open()
     }
 
     pub fn picker_open(&self) -> bool {
-        self.picker.is_some()
+        self.picker.is_some() || self.browser.is_some()
     }
 
     pub fn busy(&self) -> Option<Busy> {
@@ -145,7 +153,11 @@ impl Jobs {
 
     /// Opens a native picker on a thread. Ignored while one is open.
     pub fn start_picker(&mut self, purpose: PickPurpose) {
-        if self.picker.is_some() {
+        if self.picker_open() {
+            return;
+        }
+        if folder_browser::is_builtin() {
+            self.browser = Some(FolderBrowser::new(purpose));
             return;
         }
         let (tx, rx) = crossbeam_channel::bounded(1);
@@ -159,6 +171,23 @@ impl Jobs {
             Ok(_) => self.picker = Some((purpose, rx)),
             Err(err) => log::warn!("cannot start the file picker: {err}"),
         }
+    }
+
+    /// Closes the built-in browser; false when it was not open.
+    pub fn close_browser(&mut self) -> bool {
+        self.browser.take().is_some()
+    }
+
+    /// Draws the built-in browser, if open; returns the pick once made.
+    pub fn show_browser(&mut self, ctx: &eframe::egui::Context) -> Option<JobEvent> {
+        let browser = self.browser.as_mut()?;
+        let picked = match browser.show(ctx) {
+            Outcome::Open => return None,
+            Outcome::Cancelled => None,
+            Outcome::Picked(path) => Some(JobEvent::Picked(browser.purpose.clone(), path)),
+        };
+        self.browser = None;
+        picked
     }
 
     /// Collects finished work since the last call.

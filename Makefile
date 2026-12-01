@@ -12,7 +12,12 @@ BIN := $(BINDIR)/tome
 DESKTOP := $(DATADIR)/applications/$(APP_ID).desktop
 ICON := $(DATADIR)/icons/hicolor/scalable/apps/$(APP_ID).svg
 
-.PHONY: build install uninstall
+# Android: needs ANDROID_HOME (SDK + NDK), a JDK and the Rust targets; see
+# android/build.sh. ANDROID_ABIS="arm64-v8a x86_64" adds emulator support.
+ANDROID_ABIS ?= arm64-v8a
+APK := target/android/tome.apk
+
+.PHONY: build install uninstall apk apk-install
 
 build:
 	cargo build --release
@@ -29,3 +34,9 @@ install:
 
 uninstall:
 	rm -f $(BIN) $(DESKTOP) $(ICON)
+
+apk:
+	ABIS="$(ANDROID_ABIS)" android/build.sh
+
+apk-install: apk
+	adb install -r $(APK)

@@ -7,24 +7,46 @@ repository = "https://github.com/Joren-vanGoethem/tome"
 readme = "README.md"
 edition = "2024"
 
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "tome"
+path = "src/main.rs"
+
 [dependencies]
 anyhow = "1.0.105"
-clap = { version = "4.6.10", features = ["derive"] }
 cpal = "0.18.2"
 crossbeam-channel = "0.5.17"
 dirs = "7.0.0"
 eframe = { version = "0.37.0", default-features = false, features = ["wayland", "glow", "default_fonts", "x11"] }
-env_logger = "0.11.12"
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp"] }
 lofty = "0.25"
 log = "0.4.35"
-rfd = { version = "0.18", default-features = false, features = ["xdg-portal", "pollster"] }
 rusqlite = { version = "0.43.0", features = ["bundled"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 symphonia = { version = "0.6.1", features = ["all"] }
 walkdir = "2.5.1"
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+clap = { version = "4.6.10", features = ["derive"] }
+env_logger = "0.11.12"
+rfd = { version = "0.18", default-features = false, features = ["xdg-portal", "pollster"] }
 zbus = { version = "5.19", default-features = false, features = ["blocking-api", "async-io"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+android_logger = "0.15.1"
+eframe = { version = "0.37.0", default-features = false, features = ["android-native-activity"] }
+jni = "0.21.1"
+winit = { version = "0.30.13", default-features = false, features = ["android-native-activity"] }
 
 [dev-dependencies]
 tempfile = "3.27.0"
+
+[workspace]
+members = [".", "android"]
+default-members = ["."]
+
+[profile.release]
+lto = "thin"

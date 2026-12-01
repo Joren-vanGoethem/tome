@@ -72,6 +72,10 @@ impl TomeApp {
 
     fn try_add_storage(&self, path: &Path) -> Result<()> {
         let folder = validate_folder(path)?;
+        // Picking the default folder on the welcome page adds it only once.
+        if self.db.storages()?.iter().any(|s| s.path == folder) {
+            return Ok(());
+        }
         self.db.add_storage(&folder, looks_external(&folder))?;
         Ok(())
     }
