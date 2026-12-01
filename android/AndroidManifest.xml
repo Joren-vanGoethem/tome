@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="io.github.tome.Tome"
-    android:versionCode="1">
+    android:versionCode="2">
+
+    <!-- Streaming from a computer that shares its library. -->
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <!-- Audiobooks in shared storage: audio files (13+) or everything (older). -->
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />

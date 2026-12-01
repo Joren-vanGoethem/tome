@@ -20,7 +20,7 @@ fn storage_from_row(row: &Row<'_>) -> rusqlite::Result<Storage> {
 }
 
 fn require_absolute(path: &Path) -> Result<()> {
-    if !path.is_absolute() {
+    if !path.is_absolute() && !crate::network::is_remote(path) {
         bail!("storage path must be absolute: {}", path.display());
     }
     Ok(())

@@ -107,6 +107,36 @@ pub const CLOSE: &str = "Close";
 pub const LOCATE: &str = "Locate";
 pub const BROWSE: &str = "Browse…";
 
+// Network sharing
+pub const CONNECT_COMPUTER: &str = "Connect to a Computer…";
+pub const CONNECT_TITLE: &str = "Connect to a Computer";
+pub const CONNECT_TEXT: &str = "On the computer, open Tome's Preferences and turn on Network Sharing. Then pick the computer below, or type the address and access key it shows.";
+pub const CONNECT_SEARCHING: &str = "Looking for computers…";
+pub const CONNECT_NONE_FOUND: &str = "No computer found. Type its address instead.";
+pub const CONNECT_SEARCH_AGAIN: &str = "Search Again";
+pub const CONNECT_ADDRESS: &str = "Address";
+pub const CONNECT_ADDRESS_HINT: &str = "e.g. 192.168.1.5";
+pub const CONNECT_KEY: &str = "Access key";
+pub const CONNECT_KEY_HINT: &str = "e.g. K7QX-M2PA";
+pub const CONNECT: &str = "Connect";
+pub const CONNECTING: &str = "Connecting…";
+pub const CONNECTED_TO: &str = "Connected to";
+pub const NETWORK_STORAGE: &str = "Network";
+#[cfg(not(target_os = "android"))]
+pub const PREF_SHARING: &str = "Network Sharing";
+#[cfg(not(target_os = "android"))]
+pub const PREF_SHARE_LIBRARY: &str = "Share this library on the local network";
+#[cfg(not(target_os = "android"))]
+pub const PREF_SHARE_HINT: &str = "Phones and other computers running Tome can then play your books. Anyone with the access key can listen.";
+#[cfg(not(target_os = "android"))]
+pub const PREF_SHARE_ADDRESS: &str = "Address";
+#[cfg(not(target_os = "android"))]
+pub const PREF_SHARE_KEY: &str = "Access key";
+#[cfg(not(target_os = "android"))]
+pub const PREF_NEW_KEY: &str = "New Access Key";
+#[cfg(not(target_os = "android"))]
+pub const PREF_NEW_KEY_HINT: &str = "Devices that use the old key must connect again.";
+
 // Built-in folder browser
 pub const CHOOSE_FOLDER: &str = "Choose a Folder";
 pub const CHOOSE_FILE: &str = "Choose a File";

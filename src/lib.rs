@@ -12,6 +12,7 @@ mod core;
 mod db;
 mod import;
 mod model;
+mod network;
 mod offline;
 mod paths;
 mod remote;
@@ -48,7 +49,16 @@ mod desktop {
     struct Cli {
         /// Control a running Tome instead of opening the window.
         #[command(subcommand)]
-        command: Option<ControlCommand>,
+        command: Option<Command>,
+    }
+
+    #[derive(clap::Subcommand, Debug)]
+    enum Command {
+        /// Share the library on the local network without opening the
+        /// window, e.g. from a systemd user service.
+        Serve,
+        #[command(flatten)]
+        Control(ControlCommand),
     }
 
     /// The desktop entry point behind `src/main.rs`.
@@ -56,7 +66,8 @@ mod desktop {
         env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn")).init();
         let cli = Cli::parse();
         let result = match cli.command {
-            Some(command) => cli_client::run(&command),
+            Some(Command::Serve) => serve(),
+            Some(Command::Control(command)) => cli_client::run(&command),
             None => launch(),
         };
         let Err(err) = result else {
@@ -64,6 +75,30 @@ mod desktop {
         };
         eprintln!("tome: {err:#}");
         ExitCode::FAILURE
+    }
+
+    /// `tome serve`: the share server alone, until killed.
+    fn serve() -> Result<()> {
+        use crate::network::{self, server};
+
+        let mut settings = crate::settings::SettingsStore::load(&crate::paths::settings_file()?);
+        if settings.values.share_key.is_empty() {
+            settings.update(|s| s.share_key = network::new_key());
+        }
+        let values = &settings.values;
+        let config = server::ShareConfig::new(
+            crate::paths::database_file()?,
+            values.share_key.clone(),
+            values.prefer_external_cover,
+        );
+        let running = server::ShareServer::start(config)?;
+        let host = server::local_address().unwrap_or_else(|| "localhost".into());
+        println!("Sharing {} on the local network", server::host_name());
+        println!("Address:    {host}:{}", running.port());
+        println!("Access key: {}", values.share_key);
+        loop {
+            std::thread::park();
+        }
     }
 
     /// Single instance: a second launch raises the first window and exits.

@@ -7,6 +7,7 @@ use egui::{RichText, Ui};
 use crate::paths;
 
 use super::actions::{Action, PickPurpose};
+use super::sharing;
 use super::strings as s;
 use super::theme;
 use super::view::ViewCx;
@@ -69,6 +70,8 @@ fn folder_choice(ui: &mut Ui, cx: &mut ViewCx<'_>) {
             folder: None,
         });
     }
+    ui.add_space(8.0);
+    sharing::connect_button(ui, cx);
 }
 
 pub fn importing(ui: &mut Ui, cx: &ViewCx<'_>) {

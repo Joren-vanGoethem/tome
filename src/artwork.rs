@@ -41,20 +41,8 @@ impl ArtworkCache {
         px: u32,
         prefer_external: bool,
     ) -> Option<PathBuf> {
-        let embedded = || {
-            db.book_cover(book.id)
-                .map_err(|e| log::warn!("cover: {e:#}"))
-                .ok()
-                .flatten()
-        };
-        let folder = || folder_cover(book);
-        let mut sources: [&dyn Fn() -> Option<Vec<u8>>; 2] = [&embedded, &folder];
-        if prefer_external {
-            sources.reverse();
-        }
-        sources
-            .iter()
-            .find_map(|load| load().and_then(|bytes| self.png_for(book.id, &bytes, px.max(1))))
+        let bytes = cover_bytes(db, book, prefer_external)?;
+        self.png_for(book.id, &bytes, px.max(1))
     }
 
     /// Wipes the cache (scan start, prefer-external-cover toggle).
@@ -88,6 +76,23 @@ impl ArtworkCache {
         remove_stale(&book_dir, &hash);
         Some(path)
     }
+}
+
+/// The book's original cover image: embedded or from its folder, in the
+/// preferred order. Also what a share server sends to its clients.
+pub fn cover_bytes(db: &Database, book: &Book, prefer_external: bool) -> Option<Vec<u8>> {
+    let embedded = || {
+        db.book_cover(book.id)
+            .map_err(|e| log::warn!("cover: {e:#}"))
+            .ok()
+            .flatten()
+    };
+    let folder = || folder_cover(book);
+    let mut sources: [&dyn Fn() -> Option<Vec<u8>>; 2] = [&embedded, &folder];
+    if prefer_external {
+        sources.reverse();
+    }
+    sources.iter().find_map(|load| load())
 }
 
 fn source_hash(bytes: &[u8]) -> String {

@@ -14,6 +14,7 @@ use super::read::{mtime_secs, read_file};
 use super::{AUDIO_EXTENSIONS, ScanEvent, ScanReport};
 use crate::db::Database;
 use crate::model::ImportedFile;
+use crate::network;
 
 /// Progress steps: started, discovered, then 0.05 + 0.9 · done.
 const PROGRESS_STARTED: f32 = 0.025;
@@ -34,10 +35,31 @@ pub fn run_scan(db_path: &Path, roots: &[PathBuf], events: &Sender<ScanEvent>) {
 fn scan(db_path: &Path, roots: &[PathBuf], events: &Sender<ScanEvent>) -> Result<ScanReport> {
     let db = Database::open(db_path)?;
     progress(events, PROGRESS_STARTED);
+    let (shares, folders): (Vec<PathBuf>, Vec<PathBuf>) =
+        roots.iter().cloned().partition(|r| network::is_remote(r));
     let known = db.file_modifications()?;
-    let files = changed_files(discover(roots), &known);
+    let files = changed_files(discover(&folders), &known);
     progress(events, PROGRESS_DISCOVERED);
-    Ok(import_all(&db, &files, events))
+    let mut report = import_all(&db, &files, events);
+    for share in &shares {
+        sync_share(&db, share, &mut report);
+    }
+    Ok(report)
+}
+
+/// Network storages are synced from their server instead of walked.
+fn sync_share(db: &Database, share: &Path, report: &mut ScanReport) {
+    let root = share.to_str().unwrap_or_default();
+    match network::client::sync(db, root) {
+        Ok(synced) => {
+            report.imported.extend(synced.imported);
+            report.failed.extend(synced.failed);
+        }
+        Err(e) => {
+            log::warn!("cannot sync {}: {e:#}", share.display());
+            report.unreachable.push(format!("{e:#}"));
+        }
+    }
 }
 
 fn progress(events: &Sender<ScanEvent>, fraction: f32) {
@@ -82,6 +104,7 @@ fn import_all(db: &Database, files: &[PathBuf], events: &Sender<ScanEvent>) -> S
     let mut report = ScanReport {
         imported: Vec::new(),
         failed: Vec::new(),
+        unreachable: Vec::new(),
     };
     let readers = thread::available_parallelism()
         .map_or(1, |n| n.get())

@@ -4,6 +4,7 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use crate::model::{BookId, ChapterId, StorageId};
+use crate::network::discovery::Found;
 
 use super::library_filter::LibraryView;
 
@@ -31,6 +32,20 @@ pub enum Dialog {
         author: String,
         reader: String,
     },
+    /// Connecting to a computer that shares its library.
+    Connect(ConnectForm),
+}
+
+/// The "Connect to a Computer" form.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ConnectForm {
+    pub address: String,
+    pub key: String,
+    /// Servers that answered the discovery broadcast.
+    pub found: Vec<Found>,
+    pub searching: bool,
+    pub connecting: bool,
+    pub error: Option<String>,
 }
 
 #[derive(Debug, Default)]
@@ -49,6 +64,9 @@ pub struct WelcomeState {
 #[derive(Debug, Default)]
 pub struct PreferencesState {
     pub open: bool,
+    /// `ip:port` of the running share server, shown with its access key.
+    #[cfg(not(target_os = "android"))]
+    pub share_address: Option<String>,
     pub new_storage: String,
     /// Storage being re-pointed and the typed new path.
     pub rebase: Option<(StorageId, String)>,
@@ -115,6 +133,11 @@ pub struct UiState {
     pub toasts: Toasts,
     /// Seek-bar value while dragging (applied on release).
     pub seek_preview: Option<f32>,
+    /// When the back gesture last acted; see `system_back`.
+    pub last_back: Option<Instant>,
+    /// The running scan started on its own at launch: an unreachable
+    /// share (phone away from home) is not worth a message then.
+    pub quiet_scan: bool,
 }
 
 impl UiState {

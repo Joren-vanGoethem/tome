@@ -36,7 +36,7 @@ impl TomeApp {
             .storages
             .iter()
             .map(|s| s.path.clone())
-            .filter(|p| p.is_dir())
+            .filter(|p| crate::network::is_remote(p) || p.is_dir())
             .collect();
         if roots.is_empty() {
             self.toast(s::NO_STORAGE_ONLINE);
@@ -48,7 +48,12 @@ impl TomeApp {
 
     /// Copy into the default storage, then scan.
     pub(super) fn drop_files(&mut self, paths: Vec<PathBuf>) {
-        let Some(default) = self.library.default_storage() else {
+        // Files can only be copied into a local folder.
+        let default = self
+            .library
+            .default_storage()
+            .filter(|s| !crate::network::is_remote(&s.path));
+        let Some(default) = default else {
             self.toast(s::NO_DEFAULT_STORAGE);
             return;
         };

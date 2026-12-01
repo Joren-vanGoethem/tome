@@ -12,6 +12,7 @@ use crossbeam_channel::{Receiver, Sender};
 use crate::db::{Database, OfflineEntry};
 use crate::import::{copy_error_message, spawn_worker};
 use crate::model::{Book, BookId, Chapter, StorageId};
+use crate::network;
 
 const INCOMPLETE: &str = "Some files of this book could not be copied";
 const CANCELLED: &str = "Copy cancelled";
@@ -87,6 +88,11 @@ fn make_offline(
 }
 
 fn copy_entry(db: &Database, dir: &Path, entry: &OfflineEntry) -> Result<()> {
+    if network::is_remote(&entry.original_path) {
+        let url = entry.original_path.to_str().unwrap_or_default();
+        network::client::download(url, &dir.join(&entry.cached_file), |_, _| {})?;
+        return db.mark_offline_copied(entry.file_id, true);
+    }
     if !entry.original_path.exists() {
         log::info!("offline: source missing: {}", entry.original_path.display());
         return Ok(());

@@ -26,7 +26,7 @@ impl Library {
     pub fn load(db: &Database) -> Result<Self> {
         let books = db.books()?;
         let storages = db.storages()?;
-        let exists = |path: &Path| path.exists();
+        let exists = |path: &Path| crate::network::exists(path);
         let missing = books
             .iter()
             .flat_map(|b| b.chapters.iter())

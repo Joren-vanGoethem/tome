@@ -90,6 +90,14 @@ pub fn bottom_inset_px() -> i32 {
     .unwrap_or(0)
 }
 
+/// Window pixels hidden at the top by the status bar or a camera cutout.
+pub fn top_inset_px() -> i32 {
+    with_activity("topInset", |env, activity| {
+        env.call_method(activity, "topInset", "()I", &[])?.i()
+    })
+    .unwrap_or(0)
+}
+
 /// Opens the system page that grants "All files access" to Tome.
 pub fn open_all_files_settings() {
     call_void("openAllFilesSettings");

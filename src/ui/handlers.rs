@@ -11,6 +11,9 @@ use super::sleep_timer;
 use super::state::{Dialog, Page};
 use super::theme;
 
+/// Back presses closer together than this count once.
+const BACK_DEBOUNCE: std::time::Duration = std::time::Duration::from_millis(400);
+
 impl TomeApp {
     /// Dispatch table for every action; each arm delegates to one call.
     /// Longer than the 50-line target on purpose: a flat match with one call
@@ -20,7 +23,7 @@ impl TomeApp {
         match action {
             Action::OpenDetail(id) => self.open_page(Page::Detail(id)),
             Action::Back => self.open_page(Page::Library),
-            Action::SystemBack => self.system_back(),
+            Action::SystemBack => self.system_back(ctx),
             Action::SelectView(view) => {
                 self.state.view = view;
                 self.state.selected_name = None;
@@ -99,6 +102,13 @@ impl TomeApp {
             Action::RebaseStorage(id, path) => self.rebase_storage(id, &path),
             Action::RemoveStorage(id) => self.remove_storage(id),
             Action::Pick(purpose) => self.jobs.start_picker(purpose),
+            Action::OpenConnect => self.open_connect(),
+            Action::SearchServers => self.search_servers(),
+            Action::ConnectShare { address, key } => self.connect_share(&address, &key),
+            #[cfg(not(target_os = "android"))]
+            Action::SetSharing(on) => self.set_sharing(on),
+            #[cfg(not(target_os = "android"))]
+            Action::NewShareKey => self.new_share_key(),
             Action::Relocate(chapter, path) => self.relocate(chapter, &path),
         }
     }
@@ -108,9 +118,28 @@ impl TomeApp {
         self.close_search();
     }
 
-    /// Closes the browser, a dialog, preferences, search or the detail
-    /// page, in that order; on the library page Tome goes to the background.
-    fn system_back(&mut self) {
+    /// Ends text entry, then closes the browser, a dialog, preferences,
+    /// search or the detail page, in that order; on the library page Tome goes to the background.
+    fn system_back(&mut self, ctx: &egui::Context) {
+        // Closing the on-screen keyboard can deliver back twice.
+        let now = std::time::Instant::now();
+        if self
+            .state
+            .last_back
+            .is_some_and(|last| now.duration_since(last) < BACK_DEBOUNCE)
+        {
+            return;
+        }
+        self.state.last_back = Some(now);
+        // With the keyboard up, back only ends text entry.
+        if ctx.egui_wants_keyboard_input() {
+            ctx.memory_mut(|m| {
+                if let Some(id) = m.focused() {
+                    m.surrender_focus(id);
+                }
+            });
+            return;
+        }
         if self.jobs.close_browser() {
             return;
         }

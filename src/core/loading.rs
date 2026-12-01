@@ -101,7 +101,7 @@ impl Player {
             self.db.set_last_played_book(Some(book_id)),
             "save the last played book",
         );
-        if !path.exists() {
+        if !crate::network::exists(&path) {
             return self.file_not_found(chapter_id, path);
         }
         let file_changed = self.loaded.as_ref() != Some(&path);

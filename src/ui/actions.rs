@@ -97,5 +97,18 @@ pub enum Action {
 
     // Files
     Pick(PickPurpose),
+    /// Opens the "Connect to a Computer" dialog and searches the network.
+    OpenConnect,
+    SearchServers,
+    /// Tries the typed address and key; success adds a network storage.
+    ConnectShare {
+        address: String,
+        key: String,
+    },
+    /// Turns library sharing on or off (desktop).
+    #[cfg(not(target_os = "android"))]
+    SetSharing(bool),
+    #[cfg(not(target_os = "android"))]
+    NewShareKey,
     Relocate(ChapterId, PathBuf),
 }

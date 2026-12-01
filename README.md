@@ -26,6 +26,8 @@
   control CLI, and no sleep while a book plays.
 - 📱 **Android too** — the same app on your phone, playing on with the screen
   off, with lock-screen, notification and headset controls.
+- 🏠 **Network sharing** — your computer shares its library on the home
+  network; your phone streams from it, or downloads books for the road.
 
 Tome needs no GTK, GStreamer or GNOME services.
 
@@ -78,6 +80,50 @@ uses no Gradle; [`android/build.sh`](android/build.sh) lists every step.
 
 <br clear="right">
 
+## Share your library with your phone
+
+Tome on Linux can share its library on your local network, and Tome on your
+phone (or another computer) plays from it. No file sharing or mounting is
+needed.
+
+1. On the computer, open **Preferences**, turn on **Network Sharing**, and
+   note the address and access key it shows.
+2. On the phone, tap **Connect to a Computer…** on the welcome page or in
+   **Preferences**. Pick your computer from the list, or type its address,
+   then enter the access key.
+
+Shared books stream with seeking and appear in your phone's library with their
+covers. Tome syncs new and removed books each time it starts. Your phone keeps
+its own listening progress.
+
+To listen away from home, open a book's menu and turn on **Available
+Offline**. Tome downloads the book to the phone and plays the download when the
+computer can't be reached.
+
+To share without keeping the window open, run `tome serve`, for example from a
+systemd user service:
+
+```ini
+# ~/.config/systemd/user/tome-share.service
+[Unit]
+Description=Share the Tome library on the local network
+
+[Service]
+ExecStart=%h/.local/bin/tome serve
+
+[Install]
+WantedBy=default.target
+```
+
+```sh
+systemctl --user enable --now tome-share
+```
+
+If your computer runs a firewall, allow TCP port 7878 (streaming) and UDP port
+7879 (finding the computer). Anyone on your network who knows the access key
+can listen; **New Access Key** in Preferences locks out every device that uses
+the old key.
+
 ## Control it from anywhere
 
 ```sh
@@ -87,6 +133,7 @@ tome next-chapter          # also: previous-chapter
 tome seek 30               # relative; negative values rewind
 tome speed 1.25            # 0.5–3.5, in 0.05 steps
 tome status                # Playing<TAB>book<TAB>chapter<TAB>position/length
+tome serve                 # share the library without opening the window
 ```
 
 ## Hyprland

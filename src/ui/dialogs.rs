@@ -8,6 +8,7 @@ use egui::{Align2, Id, RichText, Ui};
 
 use super::actions::{Action, PickPurpose};
 use super::edit_people;
+use super::sharing;
 use super::state::Dialog;
 use super::strings as s;
 use super::theme;
@@ -29,6 +30,7 @@ pub fn show(ctx: &egui::Context, cx: &mut ViewCx<'_>) {
             Dialog::FileNotFound { chapter, path, .. } => file_not_found(ui, cx, chapter, &path),
             Dialog::About => about(ui, cx),
             Dialog::EditPeople { book, .. } => edit_people::show(ui, cx, book),
+            Dialog::Connect(_) => sharing::connect_dialog(ui, cx),
         }
     });
     if modal.should_close() {

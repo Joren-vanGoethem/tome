@@ -13,6 +13,11 @@ mod stretch;
 
 pub use engine::Engine;
 
+#[cfg(all(test, not(target_os = "android")))]
+pub(crate) use decoder::Decoder;
+#[cfg(all(test, not(target_os = "android")))]
+pub(crate) use decoder::tests::sine_wav;
+
 use std::path::PathBuf;
 use std::time::Duration;
 

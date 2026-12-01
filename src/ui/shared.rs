@@ -38,13 +38,14 @@ impl eframe::App for Delegate {
         self.0.borrow_mut().ui(ui, frame);
     }
 
-    /// NativeActivity draws under the navigation bar and the keyboard;
+    /// NativeActivity may draw under the status bar, and always draws under
+    /// the navigation bar and the keyboard;
     /// reporting them as a safe area keeps panels and dialogs clear of both.
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
-        let inset = crate::android::bridge::bottom_inset_px().max(0) as f32;
-        let bottom = inset / ctx.pixels_per_point();
+        let points = |px: i32| px.max(0) as f32 / ctx.pixels_per_point();
         let margin = egui::epaint::MarginF32 {
-            bottom,
+            top: points(crate::android::bridge::top_inset_px()),
+            bottom: points(crate::android::bridge::bottom_inset_px()),
             ..egui::epaint::MarginF32::ZERO
         };
         raw_input.safe_area_insets = Some(egui::SafeAreaInsets(margin));

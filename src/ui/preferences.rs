@@ -6,9 +6,11 @@ use eframe::egui;
 use egui::{RichText, Ui};
 
 use crate::model::Storage;
+use crate::network;
 use crate::settings::{DURATION_STEP_SECS, MAX_SKIP_SECS, MIN_SKIP_SECS, Theme};
 
 use super::actions::{Action, PickPurpose};
+use super::sharing;
 use super::strings as s;
 use super::theme;
 use super::view::ViewCx;
@@ -45,6 +47,11 @@ pub fn show(ctx: &egui::Context, cx: &mut ViewCx<'_>) {
             general(ui, cx);
             ui.separator();
             storage(ui, cx);
+            #[cfg(not(target_os = "android"))]
+            {
+                ui.separator();
+                sharing::preferences_section(ui, cx);
+            }
         });
     });
     cx.state.preferences.open = open;
@@ -122,7 +129,7 @@ fn storage_row(ui: &mut Ui, cx: &mut ViewCx<'_>, storage: &Storage, count: usize
     egui::Frame::group(ui.style()).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.horizontal(|ui| {
-            ui.label(RichText::new(storage.path.display().to_string()).strong());
+            ui.label(RichText::new(sharing::storage_label(&storage.path)).strong());
             if storage.default {
                 ui.label(RichText::new(s::PREF_DEFAULT).color(palette.accent));
             }
@@ -134,17 +141,21 @@ fn storage_row(ui: &mut Ui, cx: &mut ViewCx<'_>, storage: &Storage, count: usize
 }
 
 fn storage_buttons(ui: &mut Ui, cx: &mut ViewCx<'_>, storage: &Storage, count: usize) {
+    // A network storage is always "external" and has no folder to pick.
+    let local = !network::is_remote(&storage.path);
     let mut external = storage.external;
-    if ui.checkbox(&mut external, s::PREF_EXTERNAL).changed() {
+    if local && ui.checkbox(&mut external, s::PREF_EXTERNAL).changed() {
         cx.push(Action::SetStorageExternal(storage.id, external));
     }
-    if ui
-        .add_enabled(!storage.default, egui::Button::new(s::PREF_SET_DEFAULT))
-        .clicked()
+    // The default storage receives dropped files, so it must be local.
+    if local
+        && ui
+            .add_enabled(!storage.default, egui::Button::new(s::PREF_SET_DEFAULT))
+            .clicked()
     {
         cx.push(Action::SetDefaultStorage(storage.id));
     }
-    if ui.button(s::PREF_CHANGE_PATH).clicked() {
+    if local && ui.button(s::PREF_CHANGE_PATH).clicked() {
         let typed = storage.path.display().to_string();
         cx.state.preferences.rebase = Some((storage.id, typed));
         cx.push(Action::Pick(PickPurpose::RebaseStorage(storage.id)));
@@ -186,6 +197,7 @@ fn add_storage(ui: &mut Ui, cx: &mut ViewCx<'_>) {
         buffer.clear();
         cx.push(Action::AddStorage(path));
     }
+    sharing::connect_button(ui, cx);
 }
 
 #[cfg(test)]

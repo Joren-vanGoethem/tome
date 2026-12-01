@@ -117,7 +117,10 @@ impl Player {
     /// else a toast; playback stops either way.
     fn on_engine_error(&mut self, message: String) {
         log::warn!("audio engine error: {message}");
-        let missing = self.loaded.clone().filter(|path| !path.exists());
+        let missing = self
+            .loaded
+            .clone()
+            .filter(|path| !crate::network::exists(path));
         if let (Some(path), Some(chapter)) = (missing, self.chapter_id()) {
             return self.file_not_found(chapter, path);
         }

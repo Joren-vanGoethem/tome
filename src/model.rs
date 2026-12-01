@@ -157,7 +157,7 @@ impl Book {
         self.chapters
             .iter()
             .map(|c| c.path.as_path())
-            .find(|p| p.exists())
+            .find(|p| crate::network::exists(p))
     }
 
     pub fn any_file_exists(&self) -> bool {

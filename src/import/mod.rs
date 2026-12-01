@@ -27,6 +27,8 @@ pub struct ScanReport {
     pub imported: Vec<PathBuf>,
     /// Candidates that could not be read, with a human-readable reason.
     pub failed: Vec<(PathBuf, String)>,
+    /// Network storages that could not be synced, as messages.
+    pub unreachable: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]

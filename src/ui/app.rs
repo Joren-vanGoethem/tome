@@ -52,6 +52,9 @@ pub struct TomeApp {
     /// Kept for [`TomeApp::background_tick`], which runs without a frame.
     #[cfg_attr(not(target_os = "android"), allow(dead_code))]
     ctx: egui::Context,
+    /// The running share server (Network Sharing preference).
+    #[cfg(not(target_os = "android"))]
+    pub(super) share: Option<crate::network::server::ShareServer>,
 }
 
 impl TomeApp {
@@ -83,11 +86,23 @@ impl TomeApp {
                 maximized: values.window_maximized,
             },
             ctx: ctx.clone(),
+            #[cfg(not(target_os = "android"))]
+            share: None,
         };
+        #[cfg(not(target_os = "android"))]
+        app.start_sharing();
         app.player.restore_last_played(values.replay, app.skip());
         app.reload_library();
-        if values.autoscan {
+        // Network storages sync at launch: the server's library may have
+        // changed while Tome was closed.
+        let has_share = app
+            .library
+            .storages
+            .iter()
+            .any(|s| crate::network::is_remote(&s.path));
+        if values.autoscan || has_share {
             app.start_scan();
+            app.state.quiet_scan = !values.autoscan;
         }
         app
     }
@@ -174,6 +189,11 @@ impl TomeApp {
     fn on_job_event(&mut self, event: JobEvent) {
         match event {
             JobEvent::ScanFinished(report) => {
+                if !std::mem::take(&mut self.state.quiet_scan) {
+                    for message in &report.unreachable {
+                        self.toast(message.clone());
+                    }
+                }
                 self.covers.invalidate();
                 self.player.reload_book();
                 self.reload_library();
@@ -187,12 +207,20 @@ impl TomeApp {
             }
             JobEvent::ScanFailed(message) | JobEvent::CopyFailed(message) => self.toast(message),
             JobEvent::CopyFinished => self.start_scan(),
-            JobEvent::OfflineFinished(_) => self.reload_library(),
+            JobEvent::OfflineFinished(_) => {
+                // The player keeps its own copy of the book; refresh it so
+                // the next chapter plays from the downloaded files.
+                self.player.reload_book();
+                self.reload_library();
+            }
             JobEvent::OfflineFailed(message) => {
                 self.toast(message);
                 self.reload_library();
             }
             JobEvent::Picked(purpose, path) => self.on_picked(purpose, path),
+            event @ (JobEvent::Discovered(_)
+            | JobEvent::Connected { .. }
+            | JobEvent::ConnectFailed(_)) => self.on_network_event(event),
         }
     }
 
@@ -316,22 +344,29 @@ fn layout(ui: &mut egui::Ui, cx: &mut ViewCx<'_>) {
     egui::CentralPanel::default().show(ui, |ui| central(ui, cx, has_library));
 }
 
-/// The root `Ui` spans the whole window, but the bottom of the safe area
-/// (Android's navigation bar and keyboard) must stay clear; a plain panel
-/// reserves it. Nothing is reserved on the desktop.
+/// The root `Ui` spans the whole window, but the safe area's edges
+/// (Android's status bar, navigation bar and keyboard) must stay clear;
+/// plain panels reserve them. Nothing is reserved on the desktop.
 fn safe_area(ui: &mut egui::Ui) {
     let ctx = ui.ctx().clone();
-    let bottom = ctx.viewport_rect().bottom() - ctx.content_rect().bottom();
-    if bottom <= 0.0 {
-        return;
-    }
+    let (viewport, content) = (ctx.viewport_rect(), ctx.content_rect());
+    let top = content.top() - viewport.top();
+    let bottom = viewport.bottom() - content.bottom();
     let frame = egui::Frame::NONE.fill(ui.visuals().panel_fill);
-    egui::Panel::bottom("tome-safe-area")
-        .frame(frame)
-        .show_separator_line(false)
-        .resizable(false)
-        .exact_size(bottom)
-        .show(ui, |_| {});
+    for (panel, size) in [
+        (egui::Panel::top("tome-safe-top"), top),
+        (egui::Panel::bottom("tome-safe-bottom"), bottom),
+    ] {
+        if size <= 0.0 {
+            continue;
+        }
+        panel
+            .frame(frame)
+            .show_separator_line(false)
+            .resizable(false)
+            .exact_size(size)
+            .show(ui, |_| {});
+    }
 }
 
 fn central(ui: &mut egui::Ui, cx: &mut ViewCx<'_>, has_library: bool) {

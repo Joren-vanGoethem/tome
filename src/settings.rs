@@ -37,6 +37,10 @@ pub struct Settings {
     pub window_width: f32,
     pub window_height: f32,
     pub window_maximized: bool,
+    /// Serve the library to other devices (desktop).
+    pub share_enabled: bool,
+    /// Access key of the share server; created on first use.
+    pub share_key: String,
 }
 
 impl Default for Settings {
@@ -55,6 +59,8 @@ impl Default for Settings {
             window_width: 1100.0,
             window_height: 700.0,
             window_maximized: false,
+            share_enabled: false,
+            share_key: String::new(),
         }
     }
 }

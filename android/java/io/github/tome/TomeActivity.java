@@ -81,6 +81,19 @@ public class TomeActivity extends NativeActivity {
         return insets.getSystemWindowInsetBottom();
     }
 
+    /** Pixels at the top of the window covered by the status bar or a cutout. */
+    public int topInset() {
+        WindowInsets insets = getWindow().getDecorView().getRootWindowInsets();
+        if (insets == null) {
+            return 0;
+        }
+        if (Build.VERSION.SDK_INT >= 30) {
+            int types = WindowInsets.Type.statusBars() | WindowInsets.Type.displayCutout();
+            return insets.getInsets(types).top;
+        }
+        return insets.getSystemWindowInsetTop();
+    }
+
     /** Back on the top-level page: leave Tome running, like the home button. */
     public void goHome() {
         runOnUiThread(() -> moveTaskToBack(true));

@@ -28,6 +28,7 @@ mod preferences;
 mod search;
 #[cfg(target_os = "android")]
 mod shared;
+mod sharing;
 mod shortcuts;
 mod sleep_timer;
 mod state;

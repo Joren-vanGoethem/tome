@@ -1,5 +1,6 @@
 //! Writing one imported file.
 
+use std::path::PathBuf;
 use std::time::Duration;
 
 use anyhow::{Result, bail};
@@ -57,7 +58,7 @@ impl Database {
         }
         let path = path_text(&file.path)?;
         let tx = self.conn.unchecked_transaction()?;
-        let key = file.book_name.to_lowercase();
+        let key = book_key(file);
         let saved = self.saved_progress(&key)?;
         let book_id = upsert_book(&tx, file, &key)?;
         let file_id: FileId =
@@ -70,6 +71,40 @@ impl Database {
         prune_orphans(&tx)?;
         tx.commit()?;
         Ok(book_id)
+    }
+
+    /// Drops the chapters of files that disappeared (from a network share),
+    /// reusing the per-file delete of [`Self::import_file`]; books left
+    /// without chapters go too.
+    pub fn remove_files(&self, paths: &[PathBuf]) -> Result<()> {
+        let tx = self.conn.unchecked_transaction()?;
+        for path in paths {
+            let id: Option<FileId> = tx
+                .query_row(
+                    "SELECT id FROM file WHERE path = ?1",
+                    [path_text(path)?],
+                    |row| row.get(0),
+                )
+                .optional()?;
+            if let Some(id) = id {
+                tx.execute(DELETE_FILE_TRACKS, [id])?;
+            }
+        }
+        prune_orphans(&tx)?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// The path of a file by id; the share server serves only these.
+    #[cfg(not(target_os = "android"))]
+    pub fn file_path(&self, id: FileId) -> Result<Option<PathBuf>> {
+        let path: Option<String> = self
+            .conn
+            .query_row("SELECT path FROM file WHERE id = ?1", [id], |row| {
+                row.get(0)
+            })
+            .optional()?;
+        Ok(path.map(PathBuf::from))
     }
 
     fn saved_progress(&self, key: &str) -> Result<SavedProgress> {
@@ -105,6 +140,17 @@ impl Database {
             completed += chapter.length;
         }
         self.set_book_position(book_id, BookPosition::NotStarted)
+    }
+}
+
+/// Books match by case-insensitive name; a book from a network share only
+/// matches books from the same share, so a local copy of the same title
+/// keeps its own chapters.
+fn book_key(file: &ImportedFile) -> String {
+    let name = file.book_name.to_lowercase();
+    match crate::network::share_root(&file.path) {
+        Some(root) => format!("{name}\u{1f}{root}"),
+        None => name,
     }
 }
 
