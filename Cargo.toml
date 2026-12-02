@@ -1,6 +1,6 @@
 [package]
 name = "tome"
-version = "0.3.0"
+version = "0.3.1"
 license = "GPL-3.0-or-later"
 description = "An audiobook player for Wayland and Hyprland"
 repository = "https://github.com/Joren-vanGoethem/tome"

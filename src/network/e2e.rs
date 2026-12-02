@@ -126,3 +126,26 @@ fn progress_flows_both_ways_and_the_newer_side_wins() {
     assert_eq!(on_computer.progress(), Duration::from_secs(12));
     assert_eq!(on_computer.last_played, 2_000);
 }
+
+#[test]
+fn streams_prefetch_ahead_of_the_decoder() {
+    let dir = tempfile::tempdir().unwrap();
+    let (db_path, audio) = server_db(dir.path());
+    let server = start(db_path);
+    let root = super::share_url(&format!("127.0.0.1:{}", server.port()), KEY);
+    let phone = Database::open_in_memory().unwrap();
+    phone.add_storage(Path::new(&root), true).unwrap();
+    client::sync(&phone, &root).unwrap();
+    let remote = phone.books().unwrap()[0].chapters[0].path.clone();
+
+    let source = super::source::HttpSource::open(&remote).unwrap();
+    // The 1.3 MB file is three chunks; all load without any reads.
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    while source.loaded_chunks() < 3 && std::time::Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(source.loaded_chunks(), 3);
+    let mut bytes = Vec::new();
+    std::io::Read::read_to_end(&mut { source }, &mut bytes).unwrap();
+    assert_eq!(bytes, std::fs::read(&audio).unwrap());
+}
